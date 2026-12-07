@@ -12,6 +12,8 @@ local BLANK_AFTER_LABEL = "Add a blank line after the list"
 local IMPORT_HINT ="Copy an import string from bislist.io and paste it here."
 local NO_LISTS_TEXT = "No lists yet. Import one below."
 local ENABLED_LABEL = "Enabled"
+local EXPLORE_LABEL = "Explore lists"
+local EXPLORE_BUTTON_WIDTH = 130
 local OFF_TEXT = "BIS List Tooltip is disabled on this character. No BIS List information will be added to tooltips."
 -- Grey even while the checkbox is enabled, so it reads as a note on the list rather than part of its title.
 local DEFAULT_TAG = " |cff9d9d9d- Default|r"
@@ -34,6 +36,7 @@ local CHECK_ROW = 24
 local CHECK_TEXT_INDENT = CHECK_SIZE + 4
 local IMPORT_LINES = 6
 local IMPORT_LINE_HEIGHT = 14
+local STATUS_LINE_HEIGHT = 18
 local ICON_SIZE = 16
 
 local GREEN = { 0.3, 1, 0.3 }
@@ -215,6 +218,12 @@ local function buildEnabledSection()
   widgets.offText = newText(OFF_TEXT, "GameFontDisableSmall")
   widgets.offText:SetWidth(IMPORT_WIDTH)
   widgets.offBlock = addBlock(widgets.offText, 0, 2)
+  -- The way into the list explorer, level with Enabled at the top right; it works whether or not the addon is enabled.
+  widgets.exploreButton = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+  widgets.exploreButton:SetSize(EXPLORE_BUTTON_WIDTH, 22)
+  widgets.exploreButton:SetText(EXPLORE_LABEL)
+  widgets.exploreButton:SetPoint("TOPRIGHT", content, "TOPLEFT", MARGIN + IMPORT_WIDTH, -MARGIN)
+  widgets.exploreButton:SetScript("OnClick", function() Options.Explore() end)
 end
 
 local function refreshEnabledSection(enabled)
@@ -297,6 +306,10 @@ local function buildRow()
   row.remove:SetText("Remove")
   row.remove:SetPoint("RIGHT", row, "RIGHT", 0, 0)
   row.remove:SetScript("OnClick", function() Options.ConfirmRemove(row.listId) end)
+  row.explore = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+  row.explore:SetSize(80, 22)
+  row.explore:SetText("Explore")
+  row.explore:SetScript("OnClick", function() Options.Explore(row.listId) end)
   return row
 end
 
@@ -313,9 +326,16 @@ local function refreshRows(records)
     row.meta:SetText(("v%s · %s · %s"):format(ns.Catalog.FormatVersion(record.version), date("!%Y-%m-%d", record.publishedAt) or "unknown date", sourceLabel))
     local removable = record.source ~= "builtin"
     row.remove:SetShown(removable)
+    -- Explore sits at the right edge, or just left of Remove on imported lists.
+    row.explore:ClearAllPoints()
+    if removable then
+      row.explore:SetPoint("RIGHT", row.remove, "LEFT", -6, 0)
+    else
+      row.explore:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    end
     row.title:ClearAllPoints()
     row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
-    row.title:SetPoint("RIGHT", removable and row.remove or row, removable and "LEFT" or "RIGHT", -8, 0)
+    row.title:SetPoint("RIGHT", row.explore, "LEFT", -8, 0)
     row:Show()
   end
   for index = #records + 1, #rowFrames do rowFrames[index]:Hide() end
@@ -352,7 +372,10 @@ local function buildImportSection()
   addBlock(button, 28, 6)
 
   widgets.status = newText("")
-  addBlock(widgets.status, 18, 4)
+  -- Messages name the list and can run past the import box, so they wrap and the block grows to fit them.
+  widgets.status:SetWidth(IMPORT_WIDTH)
+  widgets.status:SetWordWrap(true)
+  widgets.statusBlock = addBlock(widgets.status, STATUS_LINE_HEIGHT, 4)
   addBlock(newText(IMPORT_HINT, "GameFontDisableSmall"), 16, 2)
 end
 
@@ -424,6 +447,8 @@ local function refresh()
   for _, block in ipairs(blocks) do
     if block.region == widgets.rowsAnchor then block.height = math.max(#records, 1) * ROW_HEIGHT end
   end
+  local statusHeight = widgets.status:GetStringHeight()
+  widgets.statusBlock.height = math.max(STATUS_LINE_HEIGHT, type(statusHeight) == "number" and math.ceil(statusHeight) + 4 or 0)
   layout(#records)
 
   local shown = BISListTooltipCharDB and BISListTooltipCharDB.displayClass or {}
@@ -500,7 +525,13 @@ function Options.Init()
   refresh()
 end
 
+-- Opens the list explorer, on the given list if there is one; the explorer closes this panel itself.
+function Options.Explore(listId)
+  if ns.Explore and ns.Explore.Open then ns.Explore.Open(listId) end
+end
+
 function Options.Open()
   if not category or not Settings or not Settings.OpenToCategory then return end
+  if ns.Explore and ns.Explore.Close then ns.Explore.Close() end
   Settings.OpenToCategory(category:GetID())
 end
