@@ -45,7 +45,7 @@ return {
     t.ok(ok)
     t.eq(message, 'Imported "Unknown Class Fixture" (version 2025.10.30.2). It is now your active list.' .. SKIPPED_SENTENCE)
     t.eq(ns.Lists.GetActive().listId, "fixtureUnknown01")
-    t.eq(charDB.activeListTitle, "Unknown Class Fixture")
+    t.eq(charDB.activeLists, { fixtureUnknown01 = "Unknown Class Fixture" })
     t.eq(ns.Lists.GetActive().source, "imported")
     t.eq(db.lists.fixtureUnknown01.source, nil)
     t.eq(db.lists.fixtureUnknown01.importString:find("%s"), nil)
@@ -99,7 +99,7 @@ return {
     t.ok(ok)
     t.eq(message, 'Imported "Beta" (version 2).')
     t.eq(ns.Lists.Get("b").version, 2)
-    t.eq(charDB.activeListId, "a")
+    t.eq(charDB.activeLists, { a = "Alpha" })
   end,
 
   ["imported version above a built-in's wins in All(); equal goes to built-in"] = function(t)
@@ -138,15 +138,14 @@ return {
     local ns, _, charDB = setup({ builtin("a", 1, "Alpha") },
       { activeListId = "gone", activeListTitle = "Guild List" })
     t.eq(ns.Lists.EnsureActive(), '"Guild List" was removed, so BIS List Tooltip is now using "Alpha".')
-    t.eq(charDB.activeListId, "a")
+    t.eq(charDB.activeLists, { a = "Alpha" })
     t.eq(ns.Lists.EnsureActive(), nil)
   end,
 
   ["EnsureActive picks the first list silently when none was chosen"] = function(t)
     local ns, _, charDB = setup({ builtin("a", 1, "Alpha") })
     t.eq(ns.Lists.EnsureActive(), nil)
-    t.eq(charDB.activeListId, "a")
-    t.eq(charDB.activeListTitle, "Alpha")
+    t.eq(charDB.activeLists, { a = "Alpha" })
   end,
 
   ["EnsureActive starts on the default built-in list when none was chosen"] = function(t)
@@ -154,8 +153,7 @@ return {
     default.isDefault = true
     local ns, _, charDB = setup({ builtin("a", 1, "Alpha"), default })
     t.eq(ns.Lists.EnsureActive(), nil)
-    t.eq(charDB.activeListId, "b")
-    t.eq(charDB.activeListTitle, "Beta")
+    t.eq(charDB.activeLists, { b = "Beta" })
   end,
 
   ["EnsureActive keeps a chosen list over the default"] = function(t)
@@ -163,7 +161,7 @@ return {
     default.isDefault = true
     local ns, _, charDB = setup({ builtin("a", 1, "Alpha"), default }, { activeListId = "a", activeListTitle = "Alpha" })
     t.eq(ns.Lists.EnsureActive(), nil)
-    t.eq(charDB.activeListId, "a")
+    t.eq(charDB.activeLists, { a = "Alpha" })
   end,
 
   ["a removed active list falls back to the default built-in list"] = function(t)
@@ -172,7 +170,7 @@ return {
     local ns, _, charDB = setup({ builtin("a", 1, "Alpha"), default },
       { activeListId = "gone", activeListTitle = "Guild List" })
     t.eq(ns.Lists.EnsureActive(), '"Guild List" was removed, so BIS List Tooltip is now using "Beta".')
-    t.eq(charDB.activeListId, "b")
+    t.eq(charDB.activeLists, { b = "Beta" })
   end,
 
   ["EnsureActive with nothing held returns the no-list message and GetActiveIndex is nil"] = function(t)
@@ -275,7 +273,7 @@ return {
     local ns, _, charDB = setup()
     ns.Lists.Import(listString("a", 1, "Alpha"))
     ns.Lists.Import(listString("a", 2, "Alpha Renamed"))
-    t.eq(charDB.activeListTitle, "Alpha Renamed")
+    t.eq(charDB.activeLists, { a = "Alpha Renamed" })
   end,
 
   ["a throwing listener neither aborts the change nor skips later listeners"] = function(t)
@@ -309,7 +307,7 @@ return {
     t.ok(ns.Lists.IsOff())
     t.eq(ns.Lists.GetActive(), nil)
     t.eq(ns.Lists.GetActiveIndex(), nil)
-    t.eq(charDB.activeListId, "a")
+    t.eq(charDB.activeLists, { a = "Alpha" })
     t.eq(ns.Lists.EnsureActive(), nil)
     t.ok(ns.Lists.IsOff())
     t.eq(changes, { "active" })
@@ -351,14 +349,13 @@ return {
   ["removing the active list falls back at once and notifies active after remove"] = function(t)
     local ns, _, charDB = setup({ builtin("a", 1, "Alpha") })
     ns.Lists.Import(listString("b", 1, "Be|ta", { "E\tMAGE\tFire\t11\thead\t1\tB" }))
-    t.eq(charDB.activeListId, "b")
+    t.eq(charDB.activeLists, { b = "Be|ta" })
     local seen = {}
     ns.Lists.OnChange(function(reason, listId) seen[#seen + 1] = reason .. ":" .. tostring(listId) end)
     local ok, message = ns.Lists.Remove("b")
     t.eq(ok, true)
     t.eq(message, '"Be||ta" was removed, so BIS List Tooltip is now using "Alpha".')
-    t.eq(charDB.activeListId, "a")
-    t.eq(charDB.activeListTitle, "Alpha")
+    t.eq(charDB.activeLists, { a = "Alpha" })
     t.eq(seen, { "remove:b", "active:a" })
     t.eq(ns.Lists.GetActive().listId, "a")
     t.eq(ns.Lists.EnsureActive(), nil)
@@ -371,7 +368,7 @@ return {
     ns.Lists.OnChange(function(reason, listId) seen[#seen + 1] = reason .. ":" .. tostring(listId) end)
     local _, message = ns.Lists.Remove("b")
     t.eq(message, '"Beta" was removed, so no list is active.')
-    t.eq(charDB.activeListId, nil)
+    t.eq(charDB.activeLists, {})
     t.eq(ns.Lists.GetActive(), nil)
     t.eq(seen, { "remove:b", "active:nil" })
   end,
@@ -385,7 +382,7 @@ return {
     local ok, message = ns.Lists.Remove("b")
     t.eq(ok, true)
     t.eq(message, nil)
-    t.eq(charDB.activeListId, "a")
+    t.eq(charDB.activeLists, { a = "Alpha" })
     t.eq(seen, { "remove:b" })
   end,
 
@@ -400,5 +397,165 @@ return {
     t.eq(ns.Lists.GetActiveIndex(), nil)
     t.eq(ns.Lists.GetActiveIndex(), nil)
     t.eq(decodes, 1)
+  end,
+
+  ["a character saved with one active list keeps it as its only active list"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha"), builtin("b", 1, "Beta") }, { activeListId = "b", activeListTitle = "Beta", severalLists = true })
+    t.eq(charDB.activeLists, { b = "Beta" })
+    t.eq(charDB.activeListId, nil)
+    t.eq(charDB.activeListTitle, nil)
+    t.eq(charDB.severalLists, nil)
+    t.eq(ns.Lists.EnsureActive(), nil)
+    t.eq(ns.Lists.GetActive().listId, "b")
+  end,
+
+  ["lists can be added and taken away and come back in list order"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha"), builtin("b", 1, "Beta"), builtin("c", 1, "Gamma") })
+    ns.Lists.EnsureActive()
+    local seen = {}
+    ns.Lists.OnChange(function(reason, listId) seen[#seen + 1] = reason .. ":" .. tostring(listId) end)
+    ns.Lists.SetShown("c", true)
+    ns.Lists.SetShown("b", true)
+    local ids = {}
+    for _, record in ipairs(ns.Lists.GetActiveLists()) do ids[#ids + 1] = record.listId end
+    t.eq(ids, { "a", "b", "c" })
+    t.ok(ns.Lists.IsActive("b"))
+    ns.Lists.SetShown("a", false)
+    t.eq(charDB.activeLists, { b = "Beta", c = "Gamma" })
+    t.eq(ns.Lists.GetActive().listId, "b")
+    t.eq(seen, { "active:c", "active:b", "active:a" })
+  end,
+
+  ["the last chosen list cannot be taken away"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha") })
+    ns.Lists.EnsureActive()
+    ns.Lists.SetShown("a", false)
+    t.eq(ns.Lists.IsOff(), false)
+    t.eq(charDB.activeLists, { a = "Alpha" })
+    t.eq(ns.Lists.IsActive("a"), true)
+  end,
+
+  ["showing a list while off starts a new selection with just that list"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha"), builtin("b", 1, "Beta") })
+    ns.Lists.EnsureActive()
+    ns.Lists.SetShown("b", true)
+    ns.Lists.SetOff()
+    ns.Lists.SetShown("b", true)
+    t.eq(ns.Lists.IsOff(), false)
+    t.eq(charDB.activeLists, { b = "Beta" })
+  end,
+
+  ["SetActive replaces several shown lists with one"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha"), builtin("b", 1, "Beta") })
+    ns.Lists.EnsureActive()
+    ns.Lists.SetShown("b", true)
+    ns.Lists.SetActive("b")
+    t.eq(charDB.activeLists, { b = "Beta" })
+  end,
+
+  ["importing a new list while one list is shown replaces it"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha") })
+    ns.Lists.EnsureActive()
+    local _, message = ns.Lists.Import(listString("b", 1, "Beta"))
+    t.eq(message, 'Imported "Beta" (version 1). It is now your active list.')
+    t.eq(charDB.activeLists, { b = "Beta" })
+  end,
+
+  ["importing a new list while several are shown adds it to them"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha"), builtin("b", 1, "Beta") })
+    ns.Lists.EnsureActive()
+    ns.Lists.SetShown("b", true)
+    local ok, message = ns.Lists.Import(listString("c", 1, "Gamma"))
+    t.ok(ok)
+    t.eq(message, 'Imported "Gamma" (version 1). It is now shown in your tooltips with your other lists.')
+    t.eq(charDB.activeLists, { a = "Alpha", b = "Beta", c = "Gamma" })
+  end,
+
+  ["importing a new list while several are chosen but BIS lines are off shows only that list"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha"), builtin("b", 1, "Beta") })
+    ns.Lists.EnsureActive()
+    ns.Lists.SetShown("b", true)
+    ns.Lists.SetOff()
+    local _, message = ns.Lists.Import(listString("c", 1, "Gamma"))
+    t.eq(message, 'Imported "Gamma" (version 1). It is now your active list.')
+    t.eq(charDB.activeLists, { c = "Gamma" })
+    t.eq(ns.Lists.IsOff(), false)
+  end,
+
+  ["removing one of several shown lists keeps the others without falling back"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha") })
+    ns.Lists.EnsureActive()
+    ns.Lists.Import(listString("b", 1, "Be|ta"))
+    ns.Lists.SetShown("a", true)
+    local seen = {}
+    ns.Lists.OnChange(function(reason, listId) seen[#seen + 1] = reason .. ":" .. tostring(listId) end)
+    local ok, message = ns.Lists.Remove("b")
+    t.eq(ok, true)
+    t.eq(message, '"Be||ta" was removed, so it is no longer shown in your tooltips.')
+    t.eq(charDB.activeLists, { a = "Alpha" })
+    t.eq(seen, { "remove:b", "active:a" })
+  end,
+
+  ["EnsureActive drops lists removed elsewhere and keeps the rest"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha") }, { activeLists = { a = "Alpha", gone = "Guild List" } })
+    t.eq(ns.Lists.EnsureActive(), '"Guild List" was removed, so it is no longer shown in your tooltips.')
+    t.eq(charDB.activeLists, { a = "Alpha" })
+    t.eq(ns.Lists.EnsureActive(), nil)
+  end,
+
+  ["EnsureActive falls back when every shown list was removed elsewhere"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha") }, { activeLists = { x = "Ex", y = "Why" } })
+    t.eq(ns.Lists.EnsureActive(), '"Ex" was removed, so BIS List Tooltip is now using "Alpha".')
+    t.eq(charDB.activeLists, { a = "Alpha" })
+  end,
+
+  ["each list keeps its own cached index"] = function(t)
+    local ns = setup({
+      builtin("a", 1, "Alpha", { "E\tMAGE\tFire\t11\thead\t1\tA" }),
+      builtin("b", 1, "Beta", { "E\tMAGE\tFire\t22\thead\t1\tB" }),
+    })
+    local decodes = 0
+    local decode = ns.ImportString.Decode
+    ns.ImportString.Decode = function(...) decodes = decodes + 1; return decode(...) end
+    local a, b = ns.Lists.Get("a"), ns.Lists.Get("b")
+    t.ok(ns.Lists.GetIndex(a)[11])
+    t.ok(ns.Lists.GetIndex(b)[22])
+    t.ok(ns.Lists.GetIndex(a)[11])
+    t.ok(ns.Lists.GetIndex(b)[22])
+    t.eq(decodes, 2)
+  end,
+
+  ["SetEnabled turns BIS lines off and back on with the same lists"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha"), builtin("b", 1, "Beta") })
+    ns.Lists.EnsureActive()
+    ns.Lists.SetShown("b", true)
+    local seen = {}
+    ns.Lists.OnChange(function(reason, listId) seen[#seen + 1] = reason .. ":" .. tostring(listId) end)
+    ns.Lists.SetEnabled(false)
+    t.ok(ns.Lists.IsOff())
+    t.eq(#ns.Lists.GetActiveLists(), 0)
+    t.eq(#ns.Lists.GetChosenLists(), 2)
+    t.ok(ns.Lists.IsChosen("b"))
+    t.eq(ns.Lists.IsActive("b"), false)
+    ns.Lists.SetEnabled(true)
+    t.eq(ns.Lists.IsOff(), false)
+    t.eq(charDB.activeLists, { a = "Alpha", b = "Beta" })
+    t.eq(seen, { "active:nil", "active:a" })
+  end,
+
+  ["turning BIS lines on with no chosen list held starts on the starting list"] = function(t)
+    local ns, _, charDB = setup({ builtin("a", 1, "Alpha") }, { activeLists = { gone = "Gone" }, off = true })
+    ns.Lists.SetEnabled(true)
+    t.eq(charDB.activeLists, { a = "Alpha" })
+    t.eq(ns.Lists.GetActive().listId, "a")
+  end,
+
+  ["IsDefault is true only for the built-in list bislist.io marks as default, even when an import overrides it"] = function(t)
+    local default = builtin("b", 1, "Beta")
+    default.isDefault = true
+    local ns = setup({ builtin("a", 1, "Alpha"), default })
+    ns.Lists.Import(listString("b", 2, "Beta"))
+    ns.Lists.Import(listString("c", 1, "Gamma"))
+    t.eq({ ns.Lists.IsDefault("a"), ns.Lists.IsDefault("b"), ns.Lists.IsDefault("c") }, { false, true, false })
   end,
 }

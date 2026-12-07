@@ -93,6 +93,8 @@ end
 function Notices.TryShow()
   if popupShowing then return end
   if not BISListTooltipDB.noticesEnabled then return end
+  -- Disabling the addon on a character silences its popups as well as its tooltip lines.
+  if ns.Lists.IsOff() then return end
   if InCombatLockdown() then return end
   if IsInInstance() then return end
 

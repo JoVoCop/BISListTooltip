@@ -16,8 +16,8 @@ local function fakeTooltip()
 end
 
 local function withActiveList(ns, index, title)
-  ns.Lists.GetActive = function() return title and { listId = "x", version = 1, title = title } or nil end
-  ns.Lists.GetActiveIndex = function() return title and index or nil end
+  ns.Lists.GetActiveLists = function() return title and { { listId = "x", version = 1, title = title } } or {} end
+  ns.Lists.GetIndex = function() return title and index or nil end
 end
 
 local function suffixed(bonusId, ...)
@@ -288,11 +288,42 @@ return {
     BISListTooltipCharDB = { displayClass = {}, activeListId = "a" }
     ns.Lists.Init({}, BISListTooltipCharDB)
     local lookups = 0
-    local getActive = ns.Lists.GetActive
-    ns.Lists.GetActive = function() lookups = lookups + 1; return getActive() end
+    local getActiveLists = ns.Lists.GetActiveLists
+    ns.Lists.GetActiveLists = function() lookups = lookups + 1; return getActiveLists() end
     local tooltip = fakeTooltip()
     ns.Tooltip.Decorate(tooltip, 200)
     t.eq(#tooltip.calls, 4)
     t.eq(lookups, 1)
+  end,
+
+  ["several active lists each get a header, separated by one blank line"] = function(t)
+    local ns = wow.load()
+    local lists = {
+      { record = { listId = "a", version = 1, title = "Alpha" }, index = { [100] = { entry("MAGE", "Arcane", "Best", 1, 3) } } },
+      { record = { listId = "b", version = 1, title = "Beta" }, index = { [200] = { entry("MAGE", "Fire", "Alt", 1, 1) } } },
+      { record = { listId = "c", version = 1, title = "Gamma" }, index = { [100] = { entry("WARRIOR", "Fury", "Pre", 2, 2) } } },
+    }
+    ns.Lists.GetActiveLists = function()
+      local records = {}
+      for _, list in ipairs(lists) do records[#records + 1] = list.record end
+      return records
+    end
+    ns.Lists.GetIndex = function(record)
+      for _, list in ipairs(lists) do if list.record == record then return list.index end end
+    end
+    local function shape(db)
+      BISListTooltipDB = db
+      local tooltip = fakeTooltip()
+      ns.Tooltip.Decorate(tooltip, 100)
+      local result = {}
+      for _, call in ipairs(tooltip.calls) do
+        result[#result + 1] = call[1] == "double" and call[3] or call[2]
+      end
+      return result
+    end
+    local alpha, gamma = "|cff0af5a2Alpha|r", "|cff0af5a2Gamma|r"
+    t.eq(shape({}), { " ", alpha, "Best - 1/3", " ", gamma, "Pre - 2/2", " " })
+    t.eq(shape({ blankLineBefore = false }), { alpha, "Best - 1/3", " ", gamma, "Pre - 2/2", " " })
+    t.eq(shape({ blankLineBefore = false, blankLineAfter = false }), { alpha, "Best - 1/3", gamma, "Pre - 2/2" })
   end,
 }

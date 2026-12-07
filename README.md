@@ -2,7 +2,7 @@
 
 A World of Warcraft addon for WoW Forever that adds best-in-slot information to item tooltips, from the list you choose.
 
-Hover an item and, if it is on your active list, the tooltip shows which builds want it, with the list author's label and rank (for example "Best - 1/2"). Off Hand entries are tagged "(Off Hand)". Hovering a token shows the lines of the items it can be turned into.
+Hover an item and, if it is on an active list, the tooltip shows which builds want it, with the list author's label and rank (for example "Best - 1/2"). Off Hand entries are tagged "(Off Hand)". Hovering a token shows the lines of the items it can be turned into.
 
 ## Importing a list
 
@@ -10,11 +10,12 @@ Hover an item and, if it is on your active list, the tooltip shows which builds 
 2. In game, type `/blt` to open the options panel.
 3. Paste the string into the import box and press Import.
 
-Built-in lists ship with each release, once the owner has synced them with `tools/sync-builtin.py` before tagging. Imported lists are shared across your account; the active list is chosen per character. Importing a list your account did not have makes it the active list on that character.
+Built-in lists ship with each release, once the owner has synced them with `tools/sync-builtin.py` before tagging. Imported lists are shared across your account; the lists shown in tooltips are chosen per character. Importing a list your account did not have makes it the active list on that character, or adds it to the lists shown if you already show several.
 
 ## Options
 
-* Active list: which list the tooltip uses, per character, or Off to hide BIS lines on that character.
+* Enabled: at the top, on by default, per character. Turning it off hides BIS lines and guild update popups on that character and greys out the other settings; the chosen lists are kept for when you turn it back on.
+* Active lists: a checkbox per list, per character, for which lists the tooltip shows. Each ticked list gets its own heading in the tooltip, separated by a blank line (unless both blank-line options are off). Ticking more than one shows a warning that tooltips can get very long. The last ticked list cannot be unticked; use Enabled to turn BIS lines off.
 * Class filter: which classes' lines are shown, per character. Defaults to every class.
 * Remove an imported list from the list overview.
 * Blank lines before and after the list in the tooltip (both on by default).

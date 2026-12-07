@@ -24,7 +24,7 @@ return {
     t.eq(BISListTooltipDB.notified, { a = 2 })
     t.eq(BISListTooltipDB.lists.a.listId, "a")
     t.eq(BISListTooltipCharDB.displayClass, { MAGE = false, WARRIOR = true })
-    t.eq(BISListTooltipCharDB.activeListId, "a")
+    t.eq(BISListTooltipCharDB.activeLists, { a = "a" })
   end,
 
   ["corrupt saved variables are replaced"] = function(t)
