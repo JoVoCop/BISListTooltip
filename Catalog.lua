@@ -22,6 +22,14 @@ local SLOT_GROUP_ORDER = {
   "finger", "trinket", "weapon", "main-hand", "off-hand", "two-hand", "ranged", "relic",
 }
 
+-- The same labels bislist.io gives each slot group.
+local SLOT_GROUP_LABELS = {
+  head = "Head", neck = "Neck", shoulder = "Shoulder", back = "Back", chest = "Chest", wrist = "Wrist",
+  hands = "Hands", waist = "Waist", legs = "Legs", feet = "Feet", finger = "Finger", trinket = "Trinket",
+  weapon = "Weapon", ["main-hand"] = "Main Hand", ["off-hand"] = "Off Hand", ["two-hand"] = "Two Hand",
+  ranged = "Ranged", relic = "Relic",
+}
+
 local SLOT_GROUPS = {}
 for _, id in ipairs(SLOT_GROUP_ORDER) do SLOT_GROUPS[id] = true end
 
@@ -66,4 +74,5 @@ ns.Catalog = {
   CLASS_NAMES = CLASS_NAMES,
   SLOT_GROUP_ORDER = SLOT_GROUP_ORDER,
   SLOT_GROUPS = SLOT_GROUPS,
+  SLOT_GROUP_LABELS = SLOT_GROUP_LABELS,
 }

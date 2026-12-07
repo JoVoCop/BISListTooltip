@@ -7,10 +7,16 @@ Hover an item and, if it is on an active list, the tooltip shows which builds wa
 ## Importing a list
 
 1. Open the list on [bislist.io](https://bislist.io) and copy its import string.
-2. In game, type `/blt` to open the options panel.
+2. In game, type `/blt options` to open the options panel.
 3. Paste the string into the import box and press Import.
 
 Built-in lists ship with each release, once the owner has synced them with `tools/sync-builtin.py` before tagging. Imported lists are shared across your account; the lists shown in tooltips are chosen per character. Importing a list your account did not have makes it the active list on that character, or adds it to the lists shown if you already show several.
+
+## Exploring lists
+
+Type `/blt` (or `/blt explore`) to browse a list without leaving the game.
+
+Support has been added for EllesmereUI. If Blizzard Skins+ > Window Skins > Third-Party Addons is enabled in EllesmereUI, the explore window will match the styling. Otherwise, it will use the standard Blizzard look.
 
 ## Options
 

@@ -51,6 +51,7 @@ local function onAddonLoaded()
   isolatedInit(ns.Comms)
   isolatedInit(ns.Notices)
   isolatedInit(ns.Options)
+  isolatedInit(ns.Explore)
 end
 
 local function onPlayerLogin()
@@ -71,6 +72,16 @@ frame:SetScript("OnEvent", function(_, event, loadedName)
 end)
 
 SLASH_BISLISTTOOLTIP1 = "/blt"
-SlashCmdList["BISLISTTOOLTIP"] = function()
-  if ns.Options and ns.Options.Open then ns.Options.Open() end
+local USAGE = "Type /blt to browse your lists, or /blt options for the options."
+
+-- /blt and /blt explore open the list explorer; /blt options opens the options.
+SlashCmdList["BISLISTTOOLTIP"] = function(input)
+  local command = (tostring(input or ""):match("^%s*(%S*)") or ""):lower()
+  if command == "" or command == "explore" then
+    if ns.Explore and ns.Explore.Open then ns.Explore.Open() end
+  elseif command == "options" then
+    if ns.Options and ns.Options.Open then ns.Options.Open() end
+  else
+    print(PREFIX .. USAGE)
+  end
 end

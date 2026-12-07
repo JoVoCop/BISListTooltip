@@ -260,4 +260,17 @@ return {
     t.eq(check.last.SetEnabled, { true })
     t.eq(header.last.SetTextColor, { 1, 0.82, 0 })
   end,
+
+  ["a long import message wraps and pushes the hint below it down"] = function(t)
+    local ns, stubs = loadAddon()
+    local _, message = ns.Options.Import(listString("abc", 1, "A list with a rather long title"))
+    local status = textFrame(stubs, message)
+    t.eq(status.last.SetWidth, { 560 })
+    t.eq(status.last.SetWordWrap, { true })
+    local hint = textFrame(stubs, "Copy an import string from bislist.io and paste it here.")
+    local before = -hint.last.SetPoint[5]
+    status.GetStringHeight = function() return 30 end
+    ns.Options.Refresh()
+    t.eq(-hint.last.SetPoint[5] - before, 16)
+  end,
 }

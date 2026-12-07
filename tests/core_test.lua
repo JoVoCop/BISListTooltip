@@ -81,14 +81,28 @@ return {
     t.eq(stubs.printed, { "BIS List Tooltip: this game client has no item tooltip hook, so tooltips are disabled." })
   end,
 
-  ["/blt opens the options when they exist and is silent otherwise"] = function(t)
-    local ns = loadAddon()
+  ["/blt and /blt explore open the explorer, /blt options opens the options, anything else explains"] = function(t)
+    local ns, stubs = loadAddon()
     t.eq(SLASH_BISLISTTOOLTIP1, "/blt")
-    SlashCmdList.BISLISTTOOLTIP()
-    local opened = 0
-    ns.Options = { Open = function() opened = opened + 1 end }
-    SlashCmdList.BISLISTTOOLTIP()
-    t.eq(opened, 1)
+    local opened = {}
+    ns.Explore = { Open = function() opened[#opened + 1] = "explore" end }
+    ns.Options = { Open = function() opened[#opened + 1] = "options" end }
+    SlashCmdList.BISLISTTOOLTIP("")
+    SlashCmdList.BISLISTTOOLTIP(nil)
+    SlashCmdList.BISLISTTOOLTIP(" Explore ")
+    SlashCmdList.BISLISTTOOLTIP("options")
+    SlashCmdList.BISLISTTOOLTIP("OPTIONS")
+    t.eq(opened, { "explore", "explore", "explore", "options", "options" })
+    SlashCmdList.BISLISTTOOLTIP("help")
+    t.eq(stubs.printed[#stubs.printed], "BIS List Tooltip: Type /blt to browse your lists, or /blt options for the options.")
+  end,
+
+  ["/blt is silent when the explorer and options are missing"] = function(t)
+    local ns, stubs = loadAddon()
+    ns.Explore, ns.Options = nil, nil
+    SlashCmdList.BISLISTTOOLTIP("")
+    SlashCmdList.BISLISTTOOLTIP("options")
+    t.eq(stubs.printed, {})
   end,
 
   ["a throwing Options.Init does not stop tooltips, other modules or the login fallback"] = function(t)

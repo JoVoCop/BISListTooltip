@@ -4,6 +4,7 @@
 ## Author: Jovo
 ## IconTexture: Interface\AddOns\BISListTooltip\Media\Icon
 ## Version: dev
+## OptionalDeps: EllesmereUI
 ## SavedVariables: BISListTooltipDB
 ## SavedVariablesPerCharacter: BISListTooltipCharDB
 
@@ -14,8 +15,10 @@ ImportString.lua
 Data\BuiltinLists.lua
 Data\Tokens.lua
 Lists.lua
+ExploreData.lua
 Tooltip.lua
 Comms.lua
 Notices.lua
 Options.lua
+Explore.lua
 Core.lua
