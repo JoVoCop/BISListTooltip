@@ -104,6 +104,7 @@ local function newFrame(stubs)
   function frame.SetScript(self, name, handler) self.scripts[name] = handler end
   function frame.GetScript(self, name) return self.scripts[name] end
   function frame.CreateFontString() return newFrame(stubs) end
+  function frame.CreateTexture() return newFrame(stubs) end
   -- XML parentKey children that real templates provide.
   for _, key in ipairs({ "Text", "EditBox", "CharCount" }) do
     frame[key] = setmetatable({ events = {}, scripts = {} }, { __index = function() return function() end end })

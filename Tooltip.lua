@@ -113,21 +113,31 @@ local function decorate(tooltip, itemId, data)
   -- Restricted content hands out secret values that must not be used as table keys.
   if issecretvalue and issecretvalue(itemId) then return end
 
-  local record = ns.Lists.GetActive()
-  if not record then return end
-  local index = ns.Lists.GetActiveIndex(record)
-  if not index then return end
+  local records = ns.Lists.GetActiveLists()
+  if #records == 0 then return end
 
   local displayClass = BISListTooltipCharDB and BISListTooltipCharDB.displayClass or {}
   local bonusIds = Tooltip.LinkBonusIds(tooltipLink(tooltip, data), itemId)
-  local lines = Tooltip.BuildLines(itemId, index, ns.TokenRewards, displayClass, bonusIds)
-  if #lines == 0 then return end
+  local blocks = {}
+  for _, record in ipairs(records) do
+    local index = ns.Lists.GetIndex(record)
+    if index then
+      local lines = Tooltip.BuildLines(itemId, index, ns.TokenRewards, displayClass, bonusIds)
+      if #lines > 0 then blocks[#blocks + 1] = { title = record.title, lines = lines } end
+    end
+  end
+  if #blocks == 0 then return end
 
+  -- Lists are separated by one blank line unless both blank-line options are off.
   local db = BISListTooltipDB or {}
+  local spaced = db.blankLineBefore ~= false or db.blankLineAfter ~= false
   if db.blankLineBefore ~= false then tooltip:AddLine(" ") end
-  tooltip:AddLine(HEADER_COLOR .. escapePipes(record.title) .. "|r")
-  for _, line in ipairs(lines) do
-    tooltip:AddDoubleLine(line.left, line.right, line.r, line.g, line.b, line.r, line.g, line.b)
+  for position, block in ipairs(blocks) do
+    if position > 1 and spaced then tooltip:AddLine(" ") end
+    tooltip:AddLine(HEADER_COLOR .. escapePipes(block.title) .. "|r")
+    for _, line in ipairs(block.lines) do
+      tooltip:AddDoubleLine(line.left, line.right, line.r, line.g, line.b, line.r, line.g, line.b)
+    end
   end
   if db.blankLineAfter ~= false then tooltip:AddLine(" ") end
 end

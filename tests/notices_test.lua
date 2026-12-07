@@ -183,4 +183,11 @@ return {
     t.eq(stubs.popups[1].data.listId, "abc")
     t.ok(stubs.popups[1].args[1]:find('"abc"', 1, true))
   end,
+
+  ["a character with the addon disabled shows no popup"] = function(t)
+    local ns, stubs = setup({ record("abc", 3, "imported") })
+    ns.Lists.IsOff = function() return true end
+    ns.Notices.Offer("abc", 5, 1761782400)
+    t.eq(#stubs.popups, 0)
+  end,
 }

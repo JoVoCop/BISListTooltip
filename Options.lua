@@ -11,12 +11,27 @@ local BLANK_BEFORE_LABEL = "Add a blank line before the list"
 local BLANK_AFTER_LABEL = "Add a blank line after the list"
 local IMPORT_HINT ="Copy an import string from bislist.io and paste it here."
 local NO_LISTS_TEXT = "No lists yet. Import one below."
-local OFF_LABEL = "Off (no BIS lines in tooltips)"
+local ENABLED_LABEL = "Enabled"
+local OFF_TEXT = "BIS List Tooltip is disabled on this character. No BIS List information will be added to tooltips."
+-- Grey even while the checkbox is enabled, so it reads as a note on the list rather than part of its title.
+local DEFAULT_TAG = " |cff9d9d9d- Default|r"
+local CLASSES_HINT = "Only classes checked will have their gear shown on tooltips. If a list contains gear for a class not checked, that information won't be shown in the tooltip."
+local ACTIVE_LISTS_HINT = "Tick the lists whose BIS lines appear in item tooltips on this character."
+local SEVERAL_WARNING = "WARNING: Displaying multiple lists at once may cause tooltips to get very long. It's recommended to only show one list at a time."
 
 local MARGIN = 16
 local ROW_HEIGHT = 36
 local SECTION_GAP = 18
+-- The full-width sections sit further below the two columns so they read as a separate area.
+local FULL_SECTION_GAP = 30
+local HEADER_HEIGHT = 32
+local DIVIDER_ATLAS = "Options_HorizontalDivider"
 local IMPORT_WIDTH = 560
+local LEFT_WIDTH = 330
+local COLUMN_GAP = 30
+local CHECK_SIZE = 24
+local CHECK_ROW = 24
+local CHECK_TEXT_INDENT = CHECK_SIZE + 4
 local IMPORT_LINES = 6
 local IMPORT_LINE_HEIGHT = 14
 local ICON_SIZE = 16
@@ -32,6 +47,7 @@ local content
 local blocks = {}
 local rowFrames = {}
 local classChecks = {}
+local listChecks = {}
 local widgets = {}
 
 local function escapePipes(text)
@@ -49,6 +65,16 @@ end
 
 function Options.SetClassShown(token, shown)
   BISListTooltipCharDB.displayClass[token] = shown == true
+end
+
+function Options.SetEnabled(enabled)
+  ns.Lists.SetEnabled(enabled == true)
+  if Options.Refresh then Options.Refresh() end
+end
+
+function Options.SetListShown(listId, shown)
+  ns.Lists.SetShown(listId, shown == true)
+  if Options.Refresh then Options.Refresh() end
 end
 
 function Options.SetNoticesEnabled(enabled)
@@ -100,16 +126,36 @@ function Options.Import(text)
   return ok, message
 end
 
+-- Blocks are stacked in the column that is current when they are added; "full" blocks start below both columns.
+local currentColumn = "full"
+
 local function addBlock(region, height, gapBefore)
-  local block = { region = region, height = height, gap = gapBefore or 0 }
+  local block = { region = region, height = height, gap = gapBefore or 0, column = currentColumn }
   blocks[#blocks + 1] = block
   return block
 end
 
-local function newHeader(text)
+local COLUMN_WIDTHS = { top = IMPORT_WIDTH, left = LEFT_WIDTH, right = IMPORT_WIDTH - LEFT_WIDTH - COLUMN_GAP, full = IMPORT_WIDTH }
+
+-- The settings panel's own divider under each heading separates the areas; a faint line stands in without the atlas.
+local function newDivider(header)
+  local divider = content:CreateTexture(nil, "ARTWORK")
+  local hasAtlas = C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo(DIVIDER_ATLAS) ~= nil
+  if hasAtlas then
+    divider:SetAtlas(DIVIDER_ATLAS)
+  else
+    divider:SetColorTexture(1, 1, 1, 0.15)
+  end
+  divider:SetSize(COLUMN_WIDTHS[currentColumn], hasAtlas and 2 or 1)
+  divider:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
+  return divider
+end
+
+local function newHeader(text, gapBefore)
   local header = content:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   header:SetText(text)
-  addBlock(header, 24, SECTION_GAP)
+  newDivider(header)
+  addBlock(header, HEADER_HEIGHT, gapBefore or SECTION_GAP)
   return header
 end
 
@@ -120,8 +166,11 @@ local function newText(text, font)
   return label
 end
 
+-- A label longer than its column wraps instead of running into the other column.
 local function newCheckbox(label, onToggle)
   local check = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
+  -- The standard checkbox drawn at 24px, as AceGUI does, keeps option rows dense.
+  check:SetSize(CHECK_SIZE, CHECK_SIZE)
   local text = check.Text
   if not text then
     text = check:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -129,69 +178,109 @@ local function newCheckbox(label, onToggle)
     check.Text = text
   end
   text:SetText(label)
+  if currentColumn == "left" then
+    text:SetWidth(LEFT_WIDTH - CHECK_TEXT_INDENT)
+    text:SetJustifyH("LEFT")
+    text:SetWordWrap(true)
+  end
   check:SetScript("OnClick", function(self) onToggle(self:GetChecked() and true or false) end)
   return check
 end
 
+-- A disabled checkbox's label is greyed too, so it is plain the setting does nothing right now.
+local function setCheckEnabled(check, enabled)
+  check:SetEnabled(enabled)
+  if check.Text then
+    if enabled then check.Text:SetTextColor(1, 1, 1) else check.Text:SetTextColor(0.5, 0.5, 0.5) end
+  end
+end
+
+-- One checkbox per list, pooled like the overview rows; titles that are too long are cut off rather than wrapped.
+local function listCheck(index)
+  local check = listChecks[index]
+  if check then return check end
+  local previous = currentColumn
+  currentColumn = "left"
+  check = newCheckbox("", function(checked) Options.SetListShown(check.listId, checked) end)
+  currentColumn = previous
+  check.Text:SetWordWrap(false)
+  listChecks[index] = check
+  return check
+end
+
+-- The master switch sits above both columns; while it is off every setting below is greyed out.
+local function buildEnabledSection()
+  widgets.enabled = newCheckbox(ENABLED_LABEL, Options.SetEnabled)
+  addBlock(widgets.enabled, CHECK_ROW)
+  widgets.offText = newText(OFF_TEXT, "GameFontDisableSmall")
+  widgets.offText:SetWidth(IMPORT_WIDTH)
+  widgets.offBlock = addBlock(widgets.offText, 0, 2)
+end
+
+local function refreshEnabledSection(enabled)
+  widgets.enabled:SetChecked(enabled)
+  widgets.offText:SetShown(not enabled)
+  widgets.offBlock.height = enabled and 0 or 16
+  local gold, grey = { 1, 0.82, 0 }, { 0.5, 0.5, 0.5 }
+  local color = enabled and gold or grey
+  for _, header in ipairs(widgets.columnHeaders) do header:SetTextColor(color[1], color[2], color[3]) end
+  for _, hint in ipairs({ widgets.activeListsHint, widgets.classesHint }) do
+    if enabled then hint:SetTextColor(1, 1, 1) else hint:SetTextColor(0.5, 0.5, 0.5) end
+  end
+  for token, check in pairs(classChecks) do
+    check:SetEnabled(enabled)
+    local classColor = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    if not enabled then
+      check.Text:SetTextColor(0.5, 0.5, 0.5)
+    elseif classColor then
+      check.Text:SetTextColor(classColor.r, classColor.g, classColor.b)
+    end
+  end
+  setCheckEnabled(widgets.blankLineBefore, enabled)
+  setCheckEnabled(widgets.blankLineAfter, enabled)
+  setCheckEnabled(widgets.notices, enabled)
+end
+
 local function buildActiveListControl()
   widgets.emptyText = newText(NO_LISTS_TEXT)
-
-  if hasTemplate("WowStyle1DropdownTemplate") then
-    local dropdown = CreateFrame("DropdownButton", nil, content, "WowStyle1DropdownTemplate")
-    dropdown:SetWidth(320)
-    widgets.dropdown = dropdown
-    addBlock(dropdown, 28)
-  else
-    -- Without the dropdown template, a button that cycles through the lists keeps selection possible.
-    local cycler = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-    cycler:SetSize(320, 24)
-    cycler:SetScript("OnClick", function()
-      -- Cycles through each list in turn, then Off, then back to the first list.
-      local records = ns.Lists.All()
-      if #records == 0 then return end
-      local active = ns.Lists.GetActive()
-      if ns.Lists.IsOff() then
-        ns.Lists.SetActive(records[1].listId)
-        return
-      end
-      for index, record in ipairs(records) do
-        if active and record.listId == active.listId then
-          if records[index + 1] then ns.Lists.SetActive(records[index + 1].listId) else ns.Lists.SetOff() end
-          return
-        end
-      end
-      ns.Lists.SetActive(records[1].listId)
-    end)
-    widgets.cycler = cycler
-    addBlock(cycler, 28)
-  end
-  widgets.emptyBlock = addBlock(widgets.emptyText, 20)
+  widgets.emptyBlock = addBlock(widgets.emptyText, 0)
+  widgets.activeListsHint = newText(ACTIVE_LISTS_HINT, "GameFontHighlightSmall")
+  widgets.activeListsHint:SetWidth(LEFT_WIDTH)
+  widgets.activeListsHintBlock = addBlock(widgets.activeListsHint, 0)
+  widgets.listChecksAnchor = CreateFrame("Frame", nil, content)
+  widgets.listChecksAnchor:SetSize(LEFT_WIDTH, CHECK_ROW)
+  widgets.listChecksBlock = addBlock(widgets.listChecksAnchor, 0, 6)
+  widgets.severalWarning = newText(SEVERAL_WARNING, "GameFontNormalSmall")
+  widgets.severalWarning:SetTextColor(YELLOW[1], YELLOW[2], YELLOW[3])
+  widgets.severalWarning:SetWidth(LEFT_WIDTH)
+  widgets.severalWarningBlock = addBlock(widgets.severalWarning, 0, 4)
 end
 
 local function refreshActiveListControl(records)
-  local active = ns.Lists.GetActive()
   local empty = #records == 0
+  local enabled = not ns.Lists.IsOff()
   widgets.emptyText:SetShown(empty)
   widgets.emptyBlock.height = empty and 20 or 0
+  widgets.activeListsHint:SetShown(not empty)
+  widgets.activeListsHintBlock.height = empty and 0 or 28
+  -- While disabled, the list checkboxes keep showing the chosen lists, greyed out, so enabling brings them back.
 
-  if widgets.dropdown then
-    widgets.dropdown:SetShown(not empty)
-    if widgets.dropdown.SetupMenu then
-      widgets.dropdown:SetupMenu(function(_, root)
-        for _, record in ipairs(ns.Lists.All()) do
-          local listId = record.listId
-          root:CreateRadio(listLabel(record), function()
-            local current = ns.Lists.GetActive()
-            return current ~= nil and current.listId == listId
-          end, function() ns.Lists.SetActive(listId) end)
-        end
-        root:CreateRadio(OFF_LABEL, function() return ns.Lists.IsOff() end, function() ns.Lists.SetOff() end)
-      end)
-    end
-  elseif widgets.cycler then
-    widgets.cycler:SetShown(not empty)
-    widgets.cycler:SetText(ns.Lists.IsOff() and OFF_LABEL or (active and listLabel(active) or ""))
+  for index, record in ipairs(records) do
+    local check = listCheck(index)
+    check.listId = record.listId
+    check.Text:SetText(listLabel(record) .. (ns.Lists.IsDefault(record.listId) and DEFAULT_TAG or ""))
+    check:SetChecked(ns.Lists.IsChosen(record.listId))
+    setCheckEnabled(check, enabled)
+    check:ClearAllPoints()
+    check:SetPoint("TOPLEFT", widgets.listChecksAnchor, "TOPLEFT", 0, -(index - 1) * CHECK_ROW)
+    check:Show()
   end
+  for index = #records + 1, #listChecks do listChecks[index]:Hide() end
+  widgets.listChecksBlock.height = #records * CHECK_ROW
+
+  local warned = enabled and #ns.Lists.GetActiveLists() > 1
+  widgets.severalWarning:SetShown(warned)
+  widgets.severalWarningBlock.height = warned and 40 or 0
 end
 
 local function buildRow()
@@ -274,41 +363,56 @@ local function classLabel(token)
 end
 
 local function buildClassSection()
+  widgets.classesHint = newText(CLASSES_HINT, "GameFontHighlightSmall")
+  widgets.classesHint:SetWidth(COLUMN_WIDTHS.right)
+  addBlock(widgets.classesHint, 66) -- five lines in the narrow right column
   for _, token in ipairs(ns.Catalog.CLASS_TOKENS) do
     local check = newCheckbox(classLabel(token), function(checked) Options.SetClassShown(token, checked) end)
     local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
     if color then check.Text:SetTextColor(color.r, color.g, color.b) end
     classChecks[token] = check
-    addBlock(check, 26)
+    addBlock(check, CHECK_ROW)
   end
 end
 
 local function buildTooltipSection()
   widgets.blankLineBefore = newCheckbox(BLANK_BEFORE_LABEL, Options.SetBlankLineBefore)
-  addBlock(widgets.blankLineBefore, 26)
+  addBlock(widgets.blankLineBefore, CHECK_ROW)
   widgets.blankLineAfter = newCheckbox(BLANK_AFTER_LABEL, Options.SetBlankLineAfter)
-  addBlock(widgets.blankLineAfter, 26)
+  addBlock(widgets.blankLineAfter, CHECK_ROW)
 end
 
 local function buildNoticesSection()
   widgets.notices = newCheckbox(NOTICES_LABEL, Options.SetNoticesEnabled)
-  addBlock(widgets.notices, 26)
+  addBlock(widgets.notices, CHECK_ROW + 8) -- its label wraps to two lines in the left column
 end
 
 local function layout(rowCount)
-  local y = MARGIN
-  for _, block in ipairs(blocks) do
-    y = y + block.gap
+  local x = { top = MARGIN, left = MARGIN, right = MARGIN + LEFT_WIDTH + COLUMN_GAP, full = MARGIN }
+  local y = { top = MARGIN }
+  local function place(block, column)
+    y[column] = y[column] + block.gap
     block.region:ClearAllPoints()
-    block.region:SetPoint("TOPLEFT", content, "TOPLEFT", MARGIN, -y)
-    y = y + block.height
+    block.region:SetPoint("TOPLEFT", content, "TOPLEFT", x[block.column], -y[column])
+    y[column] = y[column] + block.height
+  end
+  for _, block in ipairs(blocks) do
+    if block.column == "top" then place(block, "top") end
+  end
+  y.left, y.right = y.top, y.top
+  for _, block in ipairs(blocks) do
+    if block.column == "left" or block.column == "right" then place(block, block.column) end
+  end
+  y.full = math.max(y.left, y.right)
+  for _, block in ipairs(blocks) do
+    if block.column == "full" then place(block, "full") end
   end
   for index = 1, rowCount do
     local row = rowFrames[index]
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", widgets.rowsAnchor, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
   end
-  content:SetHeight(y + MARGIN)
+  content:SetHeight(y.full + MARGIN)
 end
 
 local function refresh()
@@ -327,6 +431,7 @@ local function refresh()
   widgets.notices:SetChecked(BISListTooltipDB ~= nil and BISListTooltipDB.noticesEnabled == true)
   widgets.blankLineBefore:SetChecked(BISListTooltipDB ~= nil and BISListTooltipDB.blankLineBefore ~= false)
   widgets.blankLineAfter:SetChecked(BISListTooltipDB ~= nil and BISListTooltipDB.blankLineAfter ~= false)
+  refreshEnabledSection(not ns.Lists.IsOff())
 end
 
 Options.Refresh = refresh
@@ -350,25 +455,34 @@ local function buildPanel()
     end)
   end
 
-  newHeader("Active list")
+  currentColumn = "top"
+  buildEnabledSection()
+
+  -- Settings sit in two columns; the list overview and import box need the full width below them.
+  local headers = {}
+  currentColumn = "left"
+  headers[#headers + 1] = newHeader("Active lists")
   buildActiveListControl()
 
-  newHeader("Your lists")
+  headers[#headers + 1] = newHeader("Tooltip")
+  buildTooltipSection()
+
+  headers[#headers + 1] = newHeader("Guild update notices")
+  buildNoticesSection()
+
+  currentColumn = "right"
+  headers[#headers + 1] = newHeader("Show classes")
+  buildClassSection()
+  widgets.columnHeaders = headers
+
+  currentColumn = "full"
+  newHeader("Manage lists", FULL_SECTION_GAP)
   widgets.rowsAnchor = CreateFrame("Frame", nil, content)
   widgets.rowsAnchor:SetSize(IMPORT_WIDTH, ROW_HEIGHT)
   addBlock(widgets.rowsAnchor, ROW_HEIGHT)
 
   newHeader("Import a list")
   buildImportSection()
-
-  newHeader("Show classes")
-  buildClassSection()
-
-  newHeader("Tooltip")
-  buildTooltipSection()
-
-  newHeader("Guild update notices")
-  buildNoticesSection()
 end
 
 function Options.Init()
@@ -378,7 +492,7 @@ function Options.Init()
     return
   end
 
-  blocks, rowFrames, classChecks, widgets = {}, {}, {}, {}
+  blocks, rowFrames, classChecks, listChecks, widgets = {}, {}, {}, {}, {}
   buildPanel()
   category = Settings.RegisterCanvasLayoutCategory(panel, CATEGORY_NAME)
   Settings.RegisterAddOnCategory(category)

@@ -29,6 +29,19 @@ local function visibleRows(stubs)
   return visible
 end
 
+local function listChecks(stubs)
+  local checks = {}
+  for _, frame in ipairs(stubs.frames) do
+    if rawget(frame, "listId") and not rawget(frame, "title") and frame.shown then checks[#checks + 1] = frame end
+  end
+  return checks
+end
+
+local function click(check, checked)
+  check.GetChecked = function() return checked end
+  check.scripts.OnClick(check)
+end
+
 local function textFrame(stubs, text)
   for _, frame in ipairs(stubs.frames) do
     local call = frame.last.SetText
@@ -168,5 +181,83 @@ return {
     local status = textFrame(stubs, '"Mage BIS" was removed, so no list is active.')
     t.ok(status, "status line shows the fallback message")
     t.eq(status.last.SetTextColor, { 1, 0.82, 0 })
+  end,
+
+  ["each list has a checkbox, and ticking a second shows the long-tooltip warning"] = function(t)
+    local ns, stubs = wow.load()
+    ns.BuiltinLists = {
+      { listId = "a", version = 1, publishedAt = 1761782400, title = "Alpha", author = "A", importString = listString("a", 1, "Alpha") },
+      { listId = "b", version = 1, publishedAt = 1761782400, title = "Beta", author = "A", importString = listString("b", 1, "Beta") },
+    }
+    stubs.fire("ADDON_LOADED", ns.ADDON_NAME)
+    ns.Lists.EnsureActive()
+    ns.Options.Refresh()
+
+    local warning = textFrame(stubs, "WARNING: Displaying multiple lists at once may cause tooltips to get very long. It's recommended to only show one list at a time.")
+    t.ok(warning, "the warning exists")
+    t.eq(warning.shown, false)
+
+    local checks = listChecks(stubs)
+    t.eq(#checks, 2)
+    t.eq({ checks[1].listId, checks[2].listId }, { "a", "b" })
+    t.eq({ checks[1].last.SetChecked[1], checks[2].last.SetChecked[1] }, { true, false })
+
+    click(checks[2], true)
+    t.eq(#ns.Lists.GetActiveLists(), 2)
+    t.eq(checks[2].last.SetChecked[1], true)
+    t.eq(warning.shown, true)
+
+    click(checks[1], false)
+    t.eq(ns.Lists.GetActive().listId, "b")
+    t.eq(warning.shown, false)
+
+    click(checks[2], false)
+    t.eq(ns.Lists.GetActive().listId, "b", "the last ticked list stays")
+    t.eq(checks[2].last.SetChecked[1], true)
+  end,
+
+  ["settings sit in two columns above the full-width list overview and import box"] = function(t)
+    local _, stubs = loadAddon()
+    local function point(text)
+      local frame = textFrame(stubs, text)
+      local call = frame.last.SetPoint
+      return call[4], -call[5]
+    end
+    local activeX, activeY = point("Active lists")
+    local tooltipX = point("Tooltip")
+    local noticesX, noticesY = point("Guild update notices")
+    local classesX, classesY = point("Show classes")
+    local listsX, listsY = point("Manage lists")
+    local importX, importY = point("Import a list")
+    t.eq({ activeX, tooltipX, noticesX, listsX, importX }, { 16, 16, 16, 16, 16 })
+    t.ok(classesX > activeX, "Show classes is in the right column")
+    t.eq(classesY, activeY)
+    t.ok(listsY > noticesY and listsY > classesY, "Manage lists starts below both columns")
+    t.ok(importY > listsY)
+  end,
+
+  ["Enabled sits above both columns, and turning it off greys every setting and says so"] = function(t)
+    local ns, stubs = loadAddon()
+    ns.Options.Import(listString("abc", 1, "Mage BIS"))
+    local offText = textFrame(stubs, "BIS List Tooltip is disabled on this character. No BIS List information will be added to tooltips.")
+    t.eq(offText.shown, false)
+    local hint = textFrame(stubs, "Tick the lists whose BIS lines appear in item tooltips on this character.")
+    local header = textFrame(stubs, "Active lists")
+    t.ok(-offText.last.SetPoint[5] < -header.last.SetPoint[5], "the off note sits above the columns")
+
+    ns.Options.SetEnabled(false)
+    t.ok(ns.Lists.IsOff())
+    t.eq(offText.shown, true)
+    local check = listChecks(stubs)[1]
+    t.eq({ check.last.SetEnabled[1], check.last.SetChecked[1] }, { false, true })
+    t.eq(header.last.SetTextColor, { 0.5, 0.5, 0.5 })
+    t.eq(hint.last.SetTextColor, { 0.5, 0.5, 0.5 })
+    t.eq(textFrame(stubs, "Only classes checked will have their gear shown on tooltips. If a list contains gear for a class not checked, that information won't be shown in the tooltip.").last.SetTextColor, { 0.5, 0.5, 0.5 })
+
+    ns.Options.SetEnabled(true)
+    t.eq(ns.Lists.IsOff(), false)
+    t.eq(offText.shown, false)
+    t.eq(check.last.SetEnabled, { true })
+    t.eq(header.last.SetTextColor, { 1, 0.82, 0 })
   end,
 }
