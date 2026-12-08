@@ -55,6 +55,10 @@ The pull request also adds `changelogs/vX.Y.Z.md` for the next patch version. Re
 
 Merging that pull request is the approval: "Release synced lists" tags the version of the newest untagged changelog and runs the release (GitHub and CurseForge). If the merge has no untagged changelog newer than the latest tag, it fails and releases nothing.
 
+The workflow pushes and opens the pull request as a GitHub App, so CI runs on it like on any other pull request. It needs the App's Client ID in the repository variable `SYNC_APP_CLIENT_ID` and its private key in the repository secret `SYNC_APP_PRIVATE_KEY`; the App needs read and write access to contents and pull requests on this repository.
+
+To merge and release without review, set the repository variable `AUTO_MERGE_SYNC` to `true`: the workflow turns on auto-merge for the pull request, and GitHub merges it once the checks the `main` ruleset requires pass, which releases it with the generated changelog. This needs "Allow auto-merge" in the repository settings. Set it to anything else (or delete it) to go back to reviewing each pull request, for example during maintenance; the next sync also cancels a pending auto-merge. `gh workflow disable sync-builtin.yaml` stops the daily sync altogether.
+
 ### CurseForge publishing
 
 The release workflow uploads with `tools/publish-curseforge.py`, which needs:

@@ -6,9 +6,10 @@ on:
     - cron: "37 14 * * *"
   workflow_dispatch:
 
+# Pushes, pull requests and merges use the sync GitHub App's token instead of the workflow's, so CI runs on
+# the pull request and merging it starts "Release synced lists".
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: sync-builtin
@@ -21,10 +22,17 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
+
       # Full history and tags: the changelog is named after the next version, and an edited one is kept from the open PR.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -38,17 +46,20 @@ jobs:
           BISLIST_SYNC_KEY: ${{ secrets.BISLIST_SYNC_KEY }}
         run: python3 tools/sync-builtin.py | tee summary.txt
 
-      # Pull requests opened by a workflow don't start CI, so the synced data is tested here.
+      # Failing data never reaches a pull request; CI tests the pull request again before it can merge.
       - name: Test the synced data
         run: |
           lua5.1 tests/run.lua
           python3 -m unittest discover -s tools -p 'test_*.py'
 
+      # The AUTO_MERGE_SYNC repository variable, when "true", sets the pull request to merge once its required checks pass;
+      # anything else leaves it for review.
       - name: Open, update or close the pull request
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          AUTO_MERGE: ${{ vars.AUTO_MERGE_SYNC }}
         run: |
           set -euo pipefail
           existing=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
@@ -106,6 +117,16 @@ jobs:
           if [ -n "$existing" ]; then
             gh pr edit "$existing" --body-file body.md
           else
-            gh pr create --head "$BRANCH" --title "Update built-in lists" --body-file body.md
+            url=$(gh pr create --head "$BRANCH" --title "Update built-in lists" --body-file body.md)
+            existing=${url##*/}
           fi
           cat body.md >> "$GITHUB_STEP_SUMMARY"
+
+          # GitHub merges it once the checks the main ruleset requires pass. Turning the flag off also
+          # cancels a pending auto-merge left by an earlier run.
+          if [ "$AUTO_MERGE" = true ]; then
+            gh pr merge "$existing" --auto --merge
+            printf '\nSet to merge once its checks pass (AUTO_MERGE_SYNC is true).\n' >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$(gh pr view "$existing" --json autoMergeRequest --jq '.autoMergeRequest != null')" = true ]; then
+            gh pr merge "$existing" --disable-auto
+          fi
