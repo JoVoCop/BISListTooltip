@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import zlib
 from pathlib import Path
@@ -210,20 +211,27 @@ def read_generated_tokens(lua: str) -> dict[int, list[int]]:
     }
 
 
+def list_url(site: str, list_id: str) -> str:
+    return f"{site.rstrip('/')}/lists/{urllib.parse.quote(list_id, safe='')}"
+
+
 def summarize(old_lua: str, new_lists: list[dict[str, Any]], old_tokens_lua: str,
-              new_tokens: list[dict[str, Any]]) -> list[str]:
+              new_tokens: list[dict[str, Any]], site: str = DEFAULT_SITE) -> list[str]:
     old = read_generated_lists(old_lua)
     new = {item["listId"]: (item["title"], item["version"]) for item in new_lists}
     lines: list[str] = []
+    # The lines become changelog bullets, so they link (in markdown) to the list and to the site's comparison of the two versions.
     for list_id, (title, version) in new.items():
         if list_id not in old:
-            lines.append(f'Added: "{title}" ({list_id}) v{format_version(version)}')
+            lines.append(f'Added: "{title}" ({list_id}) v{format_version(version)} ([view list]({list_url(site, list_id)}))')
     for list_id, (title, _) in old.items():
         if list_id not in new:
             lines.append(f'Removed: "{title}" ({list_id})')
     for list_id, (title, version) in new.items():
         if list_id in old and old[list_id][1] != version:
-            lines.append(f'Updated: "{title}" v{format_version(old[list_id][1])} -> v{format_version(version)}')
+            older, newer = format_version(old[list_id][1]), format_version(version)
+            compare = f"{list_url(site, list_id)}?view=history&older={older}&newer={newer}"
+            lines.append(f'Updated: "{title}" v{older} -> v{newer} ([view changes]({compare}))')
     new_default = next((item for item in new_lists if item.get("isDefault")), None)
     if read_generated_default(old_lua) != (new_default["listId"] if new_default else None):
         lines.append(f'Default list: "{new_default["title"]}" ({new_default["listId"]})' if new_default
@@ -315,7 +323,7 @@ def main() -> int:
         new_tokens_lua = render_tokens(tokens)
         old_lists = read_existing(data_dir / BUILTIN_LISTS_FILE)
         old_tokens = read_existing(data_dir / TOKENS_FILE)
-        summary = summarize(old_lists, lists, old_tokens, tokens)
+        summary = summarize(old_lists, lists, old_tokens, tokens, args.site)
         write_atomically({data_dir / BUILTIN_LISTS_FILE: new_lists_lua, data_dir / TOKENS_FILE: new_tokens_lua})
     except (SyncError, OSError, ValueError, KeyError, TypeError, UnicodeError) as error:
         print(f"Error: {error}", file=sys.stderr)

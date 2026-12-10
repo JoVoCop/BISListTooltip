@@ -169,10 +169,21 @@ class SummaryTest(unittest.TestCase):
         new_tokens = [{"tokenItemId": 1, "rewardItemIds": [2]}, {"tokenItemId": 3, "rewardItemIds": [4]}]
         lines = sync_builtin.summarize(old_lists, new_lists, old_tokens, new_tokens)
         self.assertEqual(lines, [
-            'Added: "New" (new) v2026.11.05.1',
+            'Added: "New" (new) v2026.11.05.1 ([view list](https://bislist.io/lists/new))',
             'Removed: "Gone" (gone)',
-            'Updated: "Up" v2026.11.04.1 -> v2026.11.05.2',
+            'Updated: "Up" v2026.11.04.1 -> v2026.11.05.2'
+            ' ([view changes](https://bislist.io/lists/up?view=history&older=2026.11.04.1&newer=2026.11.05.2))',
             "Token mappings: +1 added, -0 removed, 0 changed",
+        ])
+
+    def test_summary_links_use_the_synced_site_and_escape_the_list_id(self) -> None:
+        old_lists = sync_builtin.render_builtin_lists([make_list("a b/c", 20261104001, "Up")])
+        new_lists = [make_list("a b/c", 20261104002, "Up"), make_list("n", 20261104001, "New")]
+        lines = sync_builtin.summarize(old_lists, new_lists, "", [], "https://dev.bislist.io/")
+        self.assertEqual(lines, [
+            'Added: "New" (n) v2026.11.04.1 ([view list](https://dev.bislist.io/lists/n))',
+            'Updated: "Up" v2026.11.04.1 -> v2026.11.04.2'
+            ' ([view changes](https://dev.bislist.io/lists/a%20b%2Fc?view=history&older=2026.11.04.1&newer=2026.11.04.2))',
         ])
 
     def test_summary_no_changes(self) -> None:
