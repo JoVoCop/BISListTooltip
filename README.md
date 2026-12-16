@@ -2,7 +2,7 @@
 
 A World of Warcraft addon for WoW Forever that adds best-in-slot information to item tooltips, from the list you choose.
 
-Hover an item and, if it is on an active list, the tooltip shows which builds want it, with the list author's label and rank (for example "Best - 1/2"). Off Hand entries are tagged "(Off Hand)". Hovering a token shows the lines of the items it can be turned into.
+Hover an item and, if it is on an active list, the tooltip shows which builds want it, with the list author's label and rank (for example "Best - 1/2"). Off Hand entries are tagged "(Off Hand)". Hovering a token shows the lines of the items it can be turned into, each naming its item (for example "Arcane via Manaflare Crown").
 
 ## Importing a list
 
