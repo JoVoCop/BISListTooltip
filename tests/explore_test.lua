@@ -46,6 +46,7 @@ local function setup(builtins, overrides)
   for key, value in pairs(overrides or {}) do all[key] = value end
   local ns, stubs = wow.load(all)
   ns.BuiltinLists = builtins or { ALPHA, BETA }
+  ns.TokenRewards = {}
   stubs.fire("ADDON_LOADED", ns.ADDON_NAME)
   ns.Lists.EnsureActive()
   return ns, stubs, requested

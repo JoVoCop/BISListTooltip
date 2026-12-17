@@ -4,6 +4,7 @@ local Tooltip = {}
 ns.Tooltip = Tooltip
 
 local HEADER_COLOR = "|cff0af5a2"
+local VIA_COLOR = "|cff9d9d9d"
 local ICON_SIZE = 14
 local errorReported = false
 
@@ -27,15 +28,30 @@ local function matchesBonus(entry, bonusIds)
 end
 
 -- A token's own bonus IDs say nothing about the reward's suffix, so reward entries are not filtered.
+-- The second result says which reward each of those entries is for.
 local function collectEntries(itemId, index, tokenRewards, bonusIds)
-  local entries = {}
+  local entries, rewardOf = {}, {}
   for _, entry in ipairs(index[itemId] or {}) do
     if matchesBonus(entry, bonusIds) then entries[#entries + 1] = entry end
   end
   for _, rewardId in ipairs(tokenRewards and tokenRewards[itemId] or {}) do
-    for _, entry in ipairs(index[rewardId] or {}) do entries[#entries + 1] = entry end
+    for _, entry in ipairs(index[rewardId] or {}) do
+      entries[#entries + 1] = entry
+      rewardOf[entry] = rewardId
+    end
   end
-  return entries
+  return entries, rewardOf
+end
+
+-- Nil until the game has loaded the item; Install asks for every reward early so that is rare.
+local function itemName(itemId)
+  local lookup = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  return lookup and (lookup(itemId)) or nil
+end
+
+local function viaText(rewardId)
+  local name = rewardId and itemName(rewardId)
+  return name and " " .. VIA_COLOR .. "via " .. escapePipes(name) .. "|r" or ""
 end
 
 -- Item strings are itemID:enchant:gem1-4:suffix:unique:level:spec:modifiers:context:numBonusIDs:bonusIDs...
@@ -78,8 +94,9 @@ end
 function Tooltip.BuildLines(itemId, index, tokenRewards, displayClass, bonusIds)
   local classOrder = ns.Catalog.CLASS_ORDER
 
+  local entries, rewardOf = collectEntries(itemId, index, tokenRewards, bonusIds)
   local shown = {}
-  for _, entry in ipairs(removeDuplicates(collectEntries(itemId, index, tokenRewards, bonusIds))) do
+  for _, entry in ipairs(removeDuplicates(entries)) do
     if classOrder[entry.classToken] and displayClass[entry.classToken] ~= false then
       shown[#shown + 1] = entry
     end
@@ -98,7 +115,7 @@ function Tooltip.BuildLines(itemId, index, tokenRewards, displayClass, bonusIds)
     local icon = iconMarkup(entry.classToken)
     local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[entry.classToken]
     lines[#lines + 1] = {
-      left = (icon ~= "" and icon .. " " or "") .. escapePipes(entry.build) .. (entry.slotGroup == "off-hand" and " (Off Hand)" or ""),
+      left = (icon ~= "" and icon .. " " or "") .. escapePipes(entry.build) .. (entry.slotGroup == "off-hand" and " (Off Hand)" or "") .. viaText(rewardOf[entry]),
       right = escapePipes(entry.label) .. " - " .. entry.rank .. "/" .. entry.total,
       r = color and color.r or 1,
       g = color and color.g or 1,
@@ -149,11 +166,21 @@ function Tooltip.Decorate(tooltip, itemId, data)
   print("BIS List Tooltip: " .. tostring(message))
 end
 
+-- A token's tooltip names the gear it gives, which the game only knows once the item has loaded.
+local function requestRewards()
+  local request = C_Item and C_Item.RequestLoadItemDataByID
+  if not request then return end
+  for _, rewards in pairs(ns.TokenRewards or {}) do
+    for _, rewardId in ipairs(rewards) do request(rewardId) end
+  end
+end
+
 function Tooltip.Install()
   if not (TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item) then
     print("BIS List Tooltip: this game client has no item tooltip hook, so tooltips are disabled.")
     return
   end
+  requestRewards()
   TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
     ns.Tooltip.Decorate(tooltip, data and data.id, data)
   end)

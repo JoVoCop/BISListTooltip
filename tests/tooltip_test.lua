@@ -221,6 +221,27 @@ return {
     t.eq(rights(ns.Tooltip.BuildLines(10250, SUFFIX_INDEX, {}, ALL_SHOWN, nil)), { "Any - 1/1" })
   end,
 
+  ["token lines name the reward, once the game knows its name"] = function(t)
+    local ns = wow.load()
+    local names = { [200] = "Manaflare|Crown" }
+    C_Item = { GetItemInfo = function(id) return names[id], "link" end }
+    local lines = ns.Tooltip.BuildLines(900, INDEX, { [900] = { 200, 100 } }, ALL_SHOWN)
+    local lefts = {}
+    for _, line in ipairs(lines) do lefts[#lefts + 1] = (line.left:gsub("^|A:[^|]*|a ", "")) end
+    t.eq(lefts, { "Arcane", "Fire |cff9d9d9dvia Manaflare||Crown|r", "Fury" })
+    t.eq((ns.Tooltip.BuildLines(200, INDEX, {}, ALL_SHOWN)[1].left:gsub("^|A:[^|]*|a ", "")), "Fire")
+  end,
+
+  ["Install asks the game for every token reward"] = function(t)
+    local ns = wow.load()
+    local requested = {}
+    C_Item = { RequestLoadItemDataByID = function(id) requested[#requested + 1] = id end }
+    ns.TokenRewards = { [900] = { 100, 200 }, [901] = { 300 } }
+    ns.Tooltip.Install()
+    table.sort(requested)
+    t.eq(requested, { 100, 200, 300 })
+  end,
+
   ["token rewards are not filtered by the token's bonus IDs"] = function(t)
     local ns = wow.load()
     local lines = ns.Tooltip.BuildLines(900, SUFFIX_INDEX, { [900] = { 10250 } }, ALL_SHOWN, nil)
