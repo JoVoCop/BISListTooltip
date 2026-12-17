@@ -69,6 +69,19 @@ return {
     t.eq(summary(ns.ExploreData.Filter(model, "nothing", itemName)), {})
   end,
 
+  ["a search for a token keeps the items it gives"] = function(t)
+    local ns = wow.load()
+    local model = ns.ExploreData.Build(PAYLOAD)
+    local function tokenName(e) return e.itemId == 12 and "Corrupted Helm" or nil end
+    t.eq(summary(ns.ExploreData.Filter(model, "corrupted", itemName, tokenName)), { "MAGE:Frost:12" })
+  end,
+
+  ["TokensByReward maps each reward to its token, the lowest when several give it"] = function(t)
+    local ns = wow.load()
+    t.eq(ns.ExploreData.TokensByReward({ [901] = { 10, 11 }, [900] = { 11, 12 } }), { [10] = 901, [11] = 900, [12] = 900 })
+    t.eq(ns.ExploreData.TokensByReward(nil), {})
+  end,
+
   ["items whose names have not loaded are only found by label or slot"] = function(t)
     local ns = wow.load()
     local model = ns.ExploreData.Build(PAYLOAD)

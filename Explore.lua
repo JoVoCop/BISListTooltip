@@ -41,6 +41,7 @@ local widgets = {}
 local pools = { classHeaders = {}, buildButtons = {}, slotHeaders = {}, itemRows = {} }
 local modelCache = {}
 local primed = {}
+local tokenOf
 local selectedListId, selectedBuildKey
 local query = ""
 local refreshQueued = false
@@ -118,13 +119,32 @@ local function itemKind(entry)
   return equipLoc and equipLoc ~= "" and _G[equipLoc] or nil
 end
 
--- Asks the game for every item in the list once, so names are there to show and to search.
+local function tokenIdFor(entry)
+  tokenOf = tokenOf or ns.ExploreData.TokensByReward(ns.TokenRewards)
+  return tokenOf[entry.itemId]
+end
+
+-- Nil for an item that comes from no token, and until the game has loaded the token.
+local function tokenName(entry)
+  local tokenId = tokenIdFor(entry)
+  return tokenId and (getItemInfo(tokenId)) or nil
+end
+
+-- Asks the game for every item in the list, and the tokens they come from, once, so names are there to show and to search.
 local function primeItems(listId, model)
   if primed[listId] then return end
   primed[listId] = true
   local request = C_Item and C_Item.RequestLoadItemDataByID
   if not request then return end
-  for _, itemId in ipairs(model.itemIds) do request(itemId) end
+  local requestedTokens = {}
+  for _, itemId in ipairs(model.itemIds) do
+    request(itemId)
+    local tokenId = tokenIdFor({ itemId = itemId })
+    if tokenId and not requestedTokens[tokenId] then
+      requestedTokens[tokenId] = true
+      request(tokenId)
+    end
+  end
 end
 
 -- Lists ---------------------------------------------------------------------------------------------------------------
@@ -208,7 +228,7 @@ skinPooled = {
     paintSelection(button.selected)
   end,
   itemRows = function(row)
-    for _, key in ipairs({ "rank", "name", "kind", "label" }) do paint("Font", row[key]) end
+    for _, key in ipairs({ "rank", "name", "via", "kind", "label" }) do paint("Font", row[key]) end
     paint("SquareIcon", row.icon)
   end,
 }
@@ -322,10 +342,11 @@ local function newItemRow()
   row.kind:SetJustifyH("RIGHT")
   row.kind:SetWordWrap(false)
   row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-  row.name:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
   row.name:SetJustifyH("LEFT")
   row.name:SetWordWrap(false)
+  row.via = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  row.via:SetJustifyH("LEFT")
+  row.via:SetWordWrap(false)
   row:SetScript("OnEnter", showItemTooltip)
   row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   -- Shift-click links the item in chat and Ctrl-click tries it on, like any item button.
@@ -365,6 +386,24 @@ local function renderRail(classes, selected)
   widgets.railContent:SetHeight(math.max(y, 1))
 end
 
+-- Token gear is never a weapon, so its row has no kind: the name takes its own width and the token fills the space up to
+-- the label's text, cut short if it is too long. Other rows keep the name clear of the kind.
+local function layoutName(row, token)
+  row.name:ClearAllPoints()
+  row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+  row.via:SetShown(token ~= nil)
+  if not token then
+    row.name:SetPoint("RIGHT", row.kind, "LEFT", -8, 0)
+    return
+  end
+  row.via:SetText("via " .. escapePipes(token))
+  local labelWidth = row.label:GetStringWidth()
+  if type(labelWidth) ~= "number" or labelWidth > LABEL_WIDTH then labelWidth = LABEL_WIDTH end
+  row.via:ClearAllPoints()
+  row.via:SetPoint("LEFT", row.name, "RIGHT", 6, 0)
+  row.via:SetPoint("RIGHT", row.label, "RIGHT", -(math.ceil(labelWidth) + 8), 0)
+end
+
 local function setItemRow(row, entry)
   local name, link, quality, icon = itemInfo(entry)
   row.itemId, row.link = entry.itemId, link
@@ -380,6 +419,7 @@ local function setItemRow(row, entry)
     row.name:SetText(LOADING_NAME:format(entry.itemId))
     row.name:SetTextColor(0.5, 0.5, 0.5)
   end
+  layoutName(row, tokenName(entry))
 end
 
 -- The visible width of the item area, so rows end where the scroll frame clips them rather than past it.
@@ -474,7 +514,7 @@ local function refresh()
   if not model then return showMessage(BROKEN_LIST_TEXT) end
   primeItems(record.listId, model)
 
-  local classes = ns.ExploreData.Filter(model, query, function(entry) return (itemInfo(entry)) end)
+  local classes = ns.ExploreData.Filter(model, query, function(entry) return (itemInfo(entry)) end, tokenName)
   local selected = chooseBuild(classes)
   if not selected then return showMessage(NO_MATCH_TEXT:format(escapePipes(query))) end
   selectedBuildKey = selected.build.key

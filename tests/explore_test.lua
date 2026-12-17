@@ -20,7 +20,7 @@ local ALPHA = builtin("a", "Alpha", {
 })
 local BETA = builtin("b", "Beta", { "E\tROGUE\tCombat\t40\tchest\t1\tTop" })
 
-local NAMES = { [10] = "Hat of Alt", [11] = "Crown of Fire", [12] = "Dagger of Sparks", [13] = "Frost Cowl", [30] = "Fury Helm", [40] = "Rogue Vest" }
+local NAMES = { [10] = "Hat of Alt", [11] = "Crown of Fire", [12] = "Dagger of Sparks", [13] = "Frost Cowl", [30] = "Fury Helm", [40] = "Rogue Vest", [90] = "Corrupted Helm" }
 
 -- Item 13 has not loaded yet; the rest answer at once, as cached items do.
 local function itemStubs(requested)
@@ -126,6 +126,31 @@ return {
     t.ok(textFrame(stubs, 'Nothing in this list matches "zzz".'))
     ns.Explore.SetQuery("")
     t.eq(#railTexts(stubs), 3)
+  end,
+
+  ["gear from a token names it, other items do not, and searching for the token finds the gear"] = function(t)
+    local ns, stubs, requested = setup()
+    ns.TokenRewards = { [90] = { 11, 13, 77 }, [91] = { 78 } }
+    ns.Explore.Open()
+    local rows = shown(stubs, "itemId")
+    t.eq(texts(rows, "name"), { "Crown of Fire", "Hat of Alt", "Dagger of Sparks" })
+    t.eq(rows[1].via.last.SetText, { "via Corrupted Helm" })
+    t.eq({ rows[1].via.shown, rows[2].via.shown, rows[3].via.shown }, { true, false, false })
+    t.eq(requested, { 30, 10, 11, 90, 12, 13 }, "the token is asked for once, and only tokens this list needs")
+    ns.Explore.SetQuery("corrupted")
+    t.eq(railTexts(stubs), { "Fire=1*", "Frost=1" })
+    t.eq(texts(shown(stubs, "itemId"), "name"), { "Crown of Fire" })
+  end,
+
+  ["a reused row drops the token of the item it showed before"] = function(t)
+    local ns, stubs = setup()
+    ns.TokenRewards = { [90] = { 11 } }
+    ns.Explore.Open()
+    t.eq(shown(stubs, "itemId")[1].via.shown, true)
+    ns.Explore.SelectBuild(shown(stubs, "buildKey")[3].buildKey)
+    local row = shown(stubs, "itemId")[1]
+    t.eq(row.name.last.SetText, { "Fury Helm" })
+    t.eq(row.via.shown, false)
   end,
 
   ["choosing another list, or opening on one, shows that list"] = function(t)
