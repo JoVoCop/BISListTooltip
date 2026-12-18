@@ -14,7 +14,7 @@ Built-in lists ship with each release, once the owner has synced them with `tool
 
 ## Exploring lists
 
-Type `/blt` (or `/blt explore`) to browse a list without leaving the game.
+Type `/blt` (or `/blt explore`) to browse a list without leaving the game. Gear that comes from a tier token says which one ("via Corrupted Helm of the Warden"), and searching for a token finds the gear it gives.
 
 Support has been added for EllesmereUI. If Blizzard Skins+ > Window Skins > Third-Party Addons is enabled in EllesmereUI, the explore window will match the styling. Otherwise, it will use the standard Blizzard look.
 

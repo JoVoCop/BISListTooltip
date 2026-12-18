@@ -57,9 +57,9 @@ local function contains(text, query)
 end
 
 -- Searches as you type, ignoring case. A build or class whose name matches keeps all its items; otherwise a build keeps the
--- items whose name (when the game has loaded it), label or slot matches, and builds left with none are dropped.
--- itemName(entry) returns the item's name or nil.
-function ExploreData.Filter(model, query, itemName)
+-- items whose name (when the game has loaded it), token, label or slot matches, and builds left with none are dropped.
+-- itemName(entry) returns the item's name or nil; tokenName(entry), if given, the name of the token it comes from or nil.
+function ExploreData.Filter(model, query, itemName, tokenName)
   local text = (query or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
   local classes = {}
   for _, class in ipairs(model.classes) do
@@ -72,7 +72,8 @@ function ExploreData.Filter(model, query, itemName)
       else
         entries = {}
         for _, entry in ipairs(build.entries) do
-          if contains(itemName(entry), text) or contains(entry.label, text) or contains(ns.Catalog.SLOT_GROUP_LABELS[entry.slotGroup], text) then
+          if contains(itemName(entry), text) or (tokenName and contains(tokenName(entry), text))
+            or contains(entry.label, text) or contains(ns.Catalog.SLOT_GROUP_LABELS[entry.slotGroup], text) then
             entries[#entries + 1] = entry
           end
         end
@@ -82,6 +83,17 @@ function ExploreData.Filter(model, query, itemName)
     if #builds > 0 then classes[#classes + 1] = { classToken = class.classToken, builds = builds } end
   end
   return classes
+end
+
+-- Which token each reward comes from. A reward of several tokens gets the lowest token ID, so the choice never varies.
+function ExploreData.TokensByReward(tokenRewards)
+  local tokenOf = {}
+  for tokenId, rewards in pairs(tokenRewards or {}) do
+    for _, rewardId in ipairs(rewards) do
+      if not tokenOf[rewardId] or tokenId < tokenOf[rewardId] then tokenOf[rewardId] = tokenId end
+    end
+  end
+  return tokenOf
 end
 
 -- Entries already sorted by slot become one group per slot, in slot order.
